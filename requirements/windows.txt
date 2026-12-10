@@ -10,7 +10,7 @@ python-dateutil==2.8.2
 requests==2.31.0
 Pillow==9.4.0
 pycryptodomex==3.17
-Mako==1.0.6
+Mako==1.2.4
 sqlalchemy==1.4.23
 greenlet==2.0.2
 PyExecJS==1.5.1
