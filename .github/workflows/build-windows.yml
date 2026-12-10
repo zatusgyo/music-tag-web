@@ -1,0 +1,79 @@
+name: Windows portable bundle
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev_1.0]
+    paths:
+      - ".github/workflows/build-windows.yml"
+      - "requirements/windows.txt"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download embeddable Python 3.9
+        shell: pwsh
+        run: |
+          $url = "https://www.python.org/ftp/python/3.9.13/python-3.9.13-embed-amd64.zip"
+          Invoke-WebRequest -Uri $url -OutFile python.zip
+          Expand-Archive python.zip -DestinationPath bundle\python
+          Remove-Item python.zip
+          # 允许 site-packages 与 app 目录进入 sys.path
+          @"
+          python39.zip
+          .
+          Lib\site-packages
+          ..\app
+          import site
+          "@ | Set-Content -Encoding ascii bundle\python\python39._pth
+
+      - name: Install pip into bundle
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://bootstrap.pypa.io/pip/3.9/get-pip.py" -OutFile get-pip.py
+          .\bundle\python\python.exe get-pip.py --no-warn-script-location
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          .\bundle\python\python.exe -m pip install --no-warn-script-location -r requirements\windows.txt
+
+      - name: Copy application
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force bundle\app | Out-Null
+          Copy-Item manage.py, applications, component, django_vue_cli, static, templates, requirements -Destination bundle\app -Recurse
+          @"
+          @echo off
+          setlocal
+          cd /d "%~dp0app"
+          if not defined DJANGO_SECRET_KEY set DJANGO_SECRET_KEY=local-dev-only-change-me
+          if not defined MTAG_MEDIA_ROOT set MTAG_MEDIA_ROOT=D:\public
+          echo Music Tag Web: http://127.0.0.1:8002
+          ..\python\python.exe manage.py migrate --noinput
+          ..\python\python.exe manage.py runserver 127.0.0.1:8002 --noreload
+          "@ | Set-Content -Encoding ascii bundle\start.bat
+
+      - name: Smoke test (migrate)
+        shell: pwsh
+        env:
+          DJANGO_SECRET_KEY: "ci-smoke-test"
+          MTAG_MEDIA_ROOT: ${{ github.workspace }}\media
+        run: |
+          New-Item -ItemType Directory -Force media\music | Out-Null
+          cd bundle\app
+          ..\python\python.exe manage.py migrate --noinput
+          ..\python\python.exe manage.py check
+
+      - name: Package
+        shell: pwsh
+        run: Compress-Archive -Path bundle\* -DestinationPath music-tag-web-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-tag-web-windows
+          path: music-tag-web-windows.zip
+          retention-days: 7

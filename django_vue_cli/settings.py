@@ -131,6 +131,11 @@ STATIC_ROOT = 'static'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 IS_USE_CELERY = False
 
+# 本地单机运行：任务在进程内同步执行，无需 Redis
+BROKER_URL = "memory://"
+CELERY_TASK_ALWAYS_EAGER = True
+CELERY_TASK_EAGER_PROPAGATES = True
+
 if IS_USE_CELERY:
     BROKER_URL = f"redis://{REDIS_HOST}:6379/1"
     CELERY_TIMEZONE = 'Asia/Shanghai'
@@ -174,6 +179,6 @@ JWT_AUTH = {
 BASE_URL = "https://music.163.com/"
 REVERSE_PROXY_TYPE = "nginx"
 MEDIA_URL = '/media/'
-MEDIA_ROOT = os.path.join(BASE_DIR, "media")
+MEDIA_ROOT = os.getenv("MTAG_MEDIA_ROOT") or os.path.join(BASE_DIR, "media")
 SUBSONIC_DEFAULT_TRANSCODING_FORMAT = "mp3"
 SITE_LOGIN = os.getenv("SITE_LOGIN", "true")

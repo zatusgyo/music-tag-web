@@ -3,7 +3,6 @@ from datetime import datetime
 
 from django.contrib.auth.models import User
 from django.db import models
-from django_mysql.models import ListTextField
 
 from applications.music import validators
 from applications.music.utils import get_file_path
@@ -13,7 +12,8 @@ class Album(models.Model):
     name = models.CharField("专辑名称", max_length=255, default='', null=False)
     artist = models.ForeignKey('Artist', on_delete=models.SET_NULL, null=True, related_name='albums',
                                db_constraint=False)
-    all_artist_ids = ListTextField(base_field=models.IntegerField(), default=list)
+    # 上游用 django_mysql.ListTextField；本地 SQLite 版改为文本，不使用该字段
+    all_artist_ids = models.TextField(default="", blank=True)
 
     max_year = models.IntegerField(default=0, null=False)
     song_count = models.IntegerField("歌曲统计", default=-1, null=False)

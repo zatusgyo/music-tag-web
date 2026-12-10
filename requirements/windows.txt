@@ -1,0 +1,18 @@
+# Windows / SQLite 本地运行的最小依赖集
+# 去掉 mysqlclient、django-mysql、gunicorn、gevent、redis（本地单机不需要）
+Django==2.2.6
+celery==5.2.7
+django-cors-headers==3.2.1
+django-filter==2.0.0
+djangorestframework==3.8.1
+djangorestframework-jwt==1.11.0
+python-dateutil==2.8.2
+requests==2.31.0
+Pillow==9.4.0
+pycryptodomex==3.17
+Mako==1.0.6
+sqlalchemy==1.4.23
+PyExecJS==1.5.1
+tqdm==4.65.0
+lxml==4.9.1
+pathos==0.3.1
