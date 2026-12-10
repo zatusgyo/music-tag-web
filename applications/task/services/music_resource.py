@@ -48,19 +48,42 @@ class MusicResource:
 
 class NetEaseMusicClient:
     BASE_URL = "https://music.163.com/"
+    HEADERS = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "Referer": "https://music.163.com/",
+    }
 
     def fetch_lyric(self, song_id):
-        data = send({"url": self.BASE_URL + "api/song/lyric?lv=-1&kv=-1&tv=-1",
-                     "params": {"id": song_id}}, "linuxapi").POST("")
-        return data.json().get("lrc", {}).get("lyric")
+        # 上游走 linuxapi 转发，2024 后该入口返回 403；改用公开的 GET 歌词接口
+        res = requests.get(self.BASE_URL + "api/song/lyric",
+                           params={"id": song_id, "lv": -1, "kv": -1, "tv": -1},
+                           headers=self.HEADERS, timeout=15)
+        return res.json().get("lrc", {}).get("lyric")
+
+    def _search_by_weapi(self, title):
+        data = send({'s': title, 'type': '1', 'limit': '10', 'offset': '0'}).POST("weapi/cloudsearch/get/web")
+        return data.json().get("result", {}).get("songs", [])
+
+    def _search_by_get(self, title):
+        res = requests.get(self.BASE_URL + "api/cloudsearch/pc",
+                           params={"s": title, "type": 1, "limit": 10, "offset": 0},
+                           headers=self.HEADERS, timeout=15)
+        return res.json().get("result", {}).get("songs", [])
 
     def fetch_id3_by_title(self, title):
-        data = send({'s': title, 'type': '1', 'limit': '10', 'offset': '0'}).POST("weapi/cloudsearch/get/web")
+        # 匿名 weapi 搜索现已被风控（返回 50000005），优先用 GET 搜索接口，失败再回退
+        songs = []
         try:
-            songs = data.json().get("result", {}).get("songs", [])
+            songs = self._search_by_get(title)
         except Exception as e:
-            print("网易云音乐搜索失败", e, data.text)
-            songs = []
+            print("网易云音乐搜索(GET)失败", e)
+        if not songs:
+            try:
+                songs = self._search_by_weapi(title)
+            except Exception as e:
+                print("网易云音乐搜索失败", e)
+                songs = []
         for song in songs:
             artists = song.get("ar", [])
             album = song.get("al", {})

@@ -6,7 +6,6 @@ import datetime
 from django.conf import settings
 from django.db import migrations, models
 import django.db.models.deletion
-import django_mysql.models
 import uuid
 
 
@@ -24,7 +23,7 @@ class Migration(migrations.Migration):
             fields=[
                 ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(default='', max_length=255, verbose_name='专辑名称')),
-                ('all_artist_ids', django_mysql.models.ListTextField(models.IntegerField(), default=list, size=None)),
+                ('all_artist_ids', models.TextField(blank=True, default='')),
                 ('max_year', models.IntegerField(default=0)),
                 ('song_count', models.IntegerField(default=-1, verbose_name='歌曲统计')),
                 ('plays_count', models.IntegerField(default=0, verbose_name='播放次数')),
