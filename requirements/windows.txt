@@ -12,6 +12,7 @@ Pillow==9.4.0
 pycryptodomex==3.17
 Mako==1.0.6
 sqlalchemy==1.4.23
+greenlet==2.0.2
 PyExecJS==1.5.1
 tqdm==4.65.0
 lxml==4.9.1
