@@ -19,6 +19,7 @@ from applications.task.services.music_ids import MusicIDS
 from applications.task.services.music_resource import MusicResource
 from applications.task.services.update_ids import update_music_info
 from applications.task.tasks import full_scan_folder, scan, clear_music, batch_auto_tag_task, tidy_folder_task
+from applications.task.utils import normalize_fs_path, list_windows_drives
 from applications.utils.translation import translation_lyc_text
 from component.drf.viewsets import GenericViewSet
 from django_vue_cli.celery_app import app as celery_app
@@ -53,11 +54,36 @@ class TaskViewSets(GenericViewSet):
         validate_data = self.is_validated_data(request.data)
         file_path = validate_data['file_path']
         sorted_fields = validate_data['sorted_fields']
-        file_path_list = file_path.split('/')
+        real_path = normalize_fs_path(file_path)
+        if real_path == "" and os.name == "nt":
+            # Windows 下的根：列出盘符，前端点进去就是 D:/ 这样的真实路径
+            root_children = []
+            for index, drive in enumerate(list_windows_drives(), 1):
+                root_children.append({
+                    "id": index,
+                    "name": drive["name"],
+                    "title": drive["name"],
+                    "icon": "icon-folder",
+                    "state": "null",
+                    "children": [],
+                    "size": 0,
+                    "update_time": "",
+                })
+            return self.success_response(data=[{
+                "name": "此电脑",
+                "title": "此电脑",
+                "expanded": True,
+                "id": 0,
+                "children": root_children,
+                "icon": "icon-folder",
+            }])
+        real_path = real_path or "/"
+        file_path = real_path
+        file_path_list = real_path.rstrip("/").split('/') or [real_path]
         try:
-            data = os.scandir(file_path)
-        except FileNotFoundError:
-            return self.failure_response(msg="文件夹不存在")
+            data = os.scandir(real_path)
+        except (FileNotFoundError, NotADirectoryError, PermissionError):
+            return self.failure_response(msg=f"文件夹不存在或无权访问：{real_path}")
         children_data = []
         frc_map = {}
         file_data = []
@@ -130,7 +156,7 @@ class TaskViewSets(GenericViewSet):
     def music_id3(self, request, *args, **kwargs):
         """获取音乐id3信息"""
         validate_data = self.is_validated_data(request.data)
-        file_path = validate_data['file_path']
+        file_path = normalize_fs_path(validate_data['file_path'])
         file_name = validate_data['file_name']
         file_type = file_name.split(".")[-1]
         if file_type in ["lrc", "txt"]:
@@ -150,6 +176,9 @@ class TaskViewSets(GenericViewSet):
         """更新音乐id3信息"""
         validate_data = self.is_validated_data(request.data)
         music_id3_info = validate_data['music_id3_info']
+        for each in music_id3_info:
+            if each.get("file_full_path"):
+                each["file_full_path"] = normalize_fs_path(each["file_full_path"])
         update_music_info(music_id3_info, False)
         return self.success_response()
 
@@ -157,7 +186,7 @@ class TaskViewSets(GenericViewSet):
     def batch_update_id3(self, request, *args, **kwargs):
         """批量更新音乐id3信息"""
         validate_data = self.is_validated_data(request.data)
-        full_path = validate_data['file_full_path']
+        full_path = normalize_fs_path(validate_data['file_full_path'])
         select_data = validate_data['select_data']
         music_info = validate_data['music_info']
         music_id3_info = []
@@ -188,7 +217,7 @@ class TaskViewSets(GenericViewSet):
     @action(methods=['POST'], detail=False)
     def batch_auto_update_id3(self, request, *args, **kwargs):
         validate_data = self.is_validated_data(request.data)
-        full_path = validate_data['file_full_path']
+        full_path = normalize_fs_path(validate_data['file_full_path'])
         select_data = validate_data['select_data']
         music_info = validate_data['music_info']
         select_mode = music_info["select_mode"]
@@ -270,11 +299,13 @@ class TaskViewSets(GenericViewSet):
     @action(methods=['POST'], detail=False)
     def tidy_folder(self, request, *args, **kwargs):
         validate_data = self.is_validated_data(request.data)
-        root_path = validate_data["root_path"]
+        root_path = normalize_fs_path(validate_data["root_path"])
         first_dir = validate_data["first_dir"]
-        full_path = validate_data["file_full_path"]
+        full_path = normalize_fs_path(validate_data["file_full_path"])
         select_data = validate_data["select_data"]
         second_dir = validate_data.get("second_dir", "")
+        if not root_path or not os.path.isabs(root_path):
+            return self.failure_response(msg="请先填写一个绝对路径的整理目标目录")
         music_id3_info = []
         for data in select_data:
             if data.get('icon') == 'icon-folder':

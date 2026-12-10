@@ -18,6 +18,52 @@ def timestamp_to_dt(timestamp, format_type="%Y-%m-%d %H:%M:%S"):
     return dt
 
 
+# 前端默认根目录是从 Linux 版沿用的虚拟路径，Windows 下需要映射成真实路径
+VIRTUAL_ROOTS = ("/app/media/", "/app/media")
+DRIVE_RE = re.compile(r"^[A-Za-z]:$")
+
+
+def normalize_fs_path(path):
+    """
+    把前端传来的路径转换成当前系统可用的真实路径。
+    - POSIX：只做去重斜杠
+    - Windows：去掉 /app/media/ 前缀、反斜杠转正斜杠、合并重复斜杠；
+      返回 "" 表示“我的电脑”（需要列出盘符）
+    """
+    raw = "" if path is None else str(path)
+    if os.name != "nt":
+        return re.sub(r"/+", "/", raw.replace("\\", "/")) or "/"
+
+    p = raw.replace("\\", "/").strip()
+    changed = True
+    while changed:
+        changed = False
+        for root in VIRTUAL_ROOTS:
+            if p == root or p == root.rstrip("/"):
+                p = ""
+                changed = True
+            elif p.lower().startswith(root):
+                p = p[len(root):]
+                changed = True
+    p = re.sub(r"/+", "/", p)
+    if p.startswith("/"):
+        p = p.lstrip("/")
+    if p and DRIVE_RE.match(p):
+        p += "/"
+    return p
+
+
+def list_windows_drives():
+    """列出当前可访问的盘符，作为 Windows 下的根目录"""
+    import string
+    drives = []
+    for letter in string.ascii_uppercase:
+        root = f"{letter}:/"
+        if os.path.exists(root):
+            drives.append({"name": f"{letter}:", "path": root, "is_dir": True})
+    return drives
+
+
 def folder_update_time(folder_name):
     stat_info = os.stat(folder_name)
     update_time = datetime.datetime.fromtimestamp(stat_info.st_mtime)
